@@ -134,7 +134,8 @@ export default function GrievanceModal({ onClose }: { onClose: () => void }) {
     setSendingEmailOtp(true);
     setEmailOtpError(null);
     try {
-      const res = await fetch('/api/auth/send-email-otp', {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/auth/send-email-otp`, {
+
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
@@ -159,7 +160,8 @@ export default function GrievanceModal({ onClose }: { onClose: () => void }) {
     setVerifyingEmailOtp(true);
     setEmailOtpError(null);
     try {
-      const res = await fetch('/api/auth/verify-email-otp', {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/auth/verify-email-otp`, {
+
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, otp: emailOtp }),
