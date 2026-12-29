@@ -1,6 +1,5 @@
 import { AppProvider, useApp } from '@/store/AppContext';
 import HeroSection from '@/components/HeroSection';
-import OverviewSection from '@/components/OverviewSection';
 import Footer from '@/components/Footer';
 import GrievanceModal from '@/components/GrievanceModal';
 import TrackerModal from '@/components/TrackerModal';
@@ -67,7 +66,6 @@ function AppShell() {
         {view !== 'login' && (
           <>
             <HeroSection />
-            <OverviewSection />
             <Footer />
 
             {view === 'file' && <GrievanceModal onClose={() => setView('landing')} />}

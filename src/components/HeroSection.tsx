@@ -1,6 +1,6 @@
 import ParticleCanvas from '@/components/ParticleCanvas';
 import { useApp } from '@/store/AppContext';
-import { Search, FileText, Activity, ArrowRight, LogIn, MessageSquare } from 'lucide-react';
+import { Search, FileText, Activity, ArrowRight, LogIn } from 'lucide-react';
 import { useState } from 'react';
 
 export default function HeroSection() {
@@ -14,13 +14,6 @@ export default function HeroSection() {
       setView('track');
     } else {
       setView('track');
-    }
-  };
-
-  const scrollToChat = () => {
-    const el = document.getElementById('citizen-chat');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
     }
   };
 
@@ -67,16 +60,6 @@ export default function HeroSection() {
             onClick={() => setView('feed')}
           >
             Civic Feed
-          </span>
-          <span
-            className="text-sm cursor-pointer transition-colors duration-200 hidden sm:inline-flex items-center gap-1.5"
-            style={{ color: '#6B7494', fontWeight: 500 }}
-            onMouseEnter={(e) => ((e.currentTarget as HTMLElement).style.color = '#1A2238')}
-            onMouseLeave={(e) => ((e.currentTarget as HTMLElement).style.color = '#6B7494')}
-            onClick={scrollToChat}
-          >
-            <MessageSquare size={14} />
-            Citizen Chat
           </span>
           <span
             className="text-sm cursor-pointer transition-all duration-200"
