@@ -1,36 +1,66 @@
 import express from 'express';
-import mongoose from 'mongoose';
 import cors from 'cors';
 import crypto from 'crypto';
-import nodemailer from 'nodemailer';
 import dotenv from 'dotenv';
-import Otp from './models/Otp.js';
 
 dotenv.config();
 
 const app = express();
-app.use(cors());
+app.use(
+  cors({
+    origin: [
+      'http://localhost:5173',
+      'https://janseva-portal-eta.vercel.app',
+    ],
+    methods: ['GET', 'POST', 'OPTIONS'],
+    credentials: true,
+  })
+);
 app.use(express.json());
 
-mongoose
-  .connect(process.env.MONGODB_URI)
-  .then(() => console.log('Connected to MongoDB'))
-  .catch((err) => console.error('MongoDB connection error:', err));
-
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: {
-    user: process.env.SMTP_EMAIL,
-    pass: process.env.SMTP_APP_PASSWORD,
-  },
-});
+// In-memory OTP store (replaces MongoDB): email -> { otpHash, expiresAt, attempts }
+const otpStore = new Map();
+const OTP_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 function hashOtp(email, otp) {
   return crypto
-    .createHmac('sha256', process.env.SMTP_APP_PASSWORD || 'janseva-secret')
+    .createHmac('sha256', process.env.BREVO_API_KEY || 'janseva-secret')
     .update(`${email.toLowerCase()}:${otp}`)
     .digest('hex');
 }
+
+async function sendBrevoEmail({ to, subject, html }) {
+  const apiKey = process.env.BREVO_API_KEY;
+  const senderEmail = process.env.SMTP_EMAIL || 'siddharth.jha.ps.2325@gmail.com';
+
+  if (!apiKey) {
+    throw new Error('BREVO_API_KEY is missing in Render environment variables.');
+  }
+
+  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      accept: 'application/json',
+      'api-key': apiKey,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      sender: { name: 'JanSeva Civic Portal', email: senderEmail },
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+    }),
+  });
+
+  if (!response.ok) {
+    const errText = await response.text();
+    throw new Error(`Brevo API error (${response.status}): ${errText}`);
+  }
+}
+
+app.get('/', (req, res) => {
+  res.json({ status: 'ok', service: 'JanSeva OTP Server' });
+});
 
 app.post('/api/auth/send-email-otp', async (req, res) => {
   try {
@@ -43,11 +73,13 @@ app.post('/api/auth/send-email-otp', async (req, res) => {
     const otp = crypto.randomInt(100000, 999999).toString();
     const otpHash = hashOtp(normalizedEmail, otp);
 
-    await Otp.deleteMany({ email: normalizedEmail });
-    await Otp.create({ email: normalizedEmail, otpHash });
+    otpStore.set(normalizedEmail, {
+      otpHash,
+      expiresAt: Date.now() + OTP_TTL_MS,
+      attempts: 0,
+    });
 
-    await transporter.sendMail({
-      from: `"JanSeva Civic Portal" <${process.env.SMTP_EMAIL}>`,
+    await sendBrevoEmail({
       to: normalizedEmail,
       subject: `${otp} is your JanSeva verification code`,
       html: `
@@ -66,11 +98,11 @@ app.post('/api/auth/send-email-otp', async (req, res) => {
     res.json({ success: true, message: 'OTP sent to email.' });
   } catch (err) {
     console.error('Error sending OTP:', err);
-    res.status(500).json({ error: 'Failed to send OTP email. Check SMTP credentials.' });
+    res.status(500).json({ error: err.message || 'Failed to send OTP email.' });
   }
 });
 
-app.post('/api/auth/verify-email-otp', async (req, res) => {
+app.post('/api/auth/verify-email-otp', (req, res) => {
   try {
     const { email, otp } = req.body;
     if (!email || !otp) {
@@ -78,10 +110,17 @@ app.post('/api/auth/verify-email-otp', async (req, res) => {
     }
 
     const normalizedEmail = email.toLowerCase().trim();
-    const record = await Otp.findOne({ email: normalizedEmail });
+    const record = otpStore.get(normalizedEmail);
 
-    if (!record) {
+    if (!record || Date.now() > record.expiresAt) {
+      otpStore.delete(normalizedEmail);
       return res.status(400).json({ error: 'OTP expired or not found. Please request a new code.' });
+    }
+
+    record.attempts += 1;
+    if (record.attempts > 5) {
+      otpStore.delete(normalizedEmail);
+      return res.status(429).json({ error: 'Too many attempts. Please request a new code.' });
     }
 
     const incomingHash = hashOtp(normalizedEmail, otp.trim());
@@ -89,7 +128,7 @@ app.post('/api/auth/verify-email-otp', async (req, res) => {
       return res.status(400).json({ error: 'Invalid OTP code.' });
     }
 
-    await Otp.deleteMany({ email: normalizedEmail });
+    otpStore.delete(normalizedEmail);
     res.json({ success: true, verified: true });
   } catch (err) {
     console.error('Error verifying OTP:', err);
@@ -105,8 +144,7 @@ app.post('/api/grievances/notify-resolved', async (req, res) => {
       return res.status(400).json({ error: 'Valid citizen email is required.' });
     }
 
-    await transporter.sendMail({
-      from: `"JanSeva Civic Portal" <${process.env.SMTP_EMAIL}>`,
+    await sendBrevoEmail({
       to: email.toLowerCase().trim(),
       subject: `Grievance Resolved [${trackingId || 'JanSeva'}]: ${title || category || 'Civic Complaint'}`,
       html: `
@@ -129,7 +167,7 @@ app.post('/api/grievances/notify-resolved', async (req, res) => {
     res.json({ success: true, message: 'Resolution email sent to citizen.' });
   } catch (err) {
     console.error('Error sending resolution email:', err);
-    res.status(500).json({ error: 'Failed to send resolution notification email.' });
+    res.status(500).json({ error: err.message || 'Failed to send resolution notification email.' });
   }
 });
 
