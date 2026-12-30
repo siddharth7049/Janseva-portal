@@ -170,7 +170,7 @@ function FeedCard({
 export default function CivicFeed({ onClose }: { onClose: () => void }) {
   const { grievances, toggleUpvoteGrievance } = useApp();
   const [filterCategory, setFilterCategory] = useState<string>('All');
-  const [filterWard, setFilterWard] = useState<string>('Yelahanka Zone');
+  const [filterWard, setFilterWard] = useState<string>('All');
   const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
 
   const [upvotedIds, setUpvotedIds] = useState<Record<string, boolean>>(() => {
@@ -216,13 +216,11 @@ export default function CivicFeed({ onClose }: { onClose: () => void }) {
   };
 
   const filtered = useMemo(() => {
-    return grievances
-      .filter((g) => g.ward === 'Yelahanka Zone')
-      .filter((g) => {
-        if (filterCategory !== 'All' && g.category !== filterCategory) return false;
-        if (filterWard !== 'All' && g.ward !== filterWard) return false;
-        return true;
-      });
+    return grievances.filter((g) => {
+      if (filterCategory !== 'All' && g.category !== filterCategory) return false;
+      if (filterWard !== 'All' && g.ward !== filterWard) return false;
+      return true;
+    });
   }, [grievances, filterCategory, filterWard]);
 
   const pillStyle = (active: boolean): React.CSSProperties => ({
